@@ -10,3 +10,5 @@ spring:
 
 product-api:
   base-url: http://localhost:3001
+  connect-timeout: 1s
+  read-timeout: 10s
