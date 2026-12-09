@@ -18,7 +18,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.serverError;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
 import static org.assertj.core.api.Assertions.assertThat;
 
-@SpringBootTest
+@SpringBootTest(properties = "similar-products.timeout=500ms")
 @AutoConfigureMockMvc
 class SimilarProductsApiTest {
 
@@ -61,6 +61,19 @@ class SimilarProductsApiTest {
 				.hasStatusOk()
 				.bodyJson().isStrictlyEqualTo("""
 						[{"id":"2","name":"Dress","price":19.99,"availability":true}]""");
+	}
+
+	@Test
+	void leavesOutSimilarProductsThatAreTooSlow() {
+		productApi.stubFor(get("/product/2/similarids").willReturn(okJson("[3,1000]")));
+		stubProduct("3", "Blazer", "29.99", false);
+		productApi.stubFor(get("/product/1000").willReturn(okJson("""
+				{"id":"1000","name":"Coat","price":89.99,"availability":true}""").withFixedDelay(2_000)));
+
+		assertThat(mvc.get().uri("/product/2/similar"))
+				.hasStatusOk()
+				.bodyJson().isStrictlyEqualTo("""
+						[{"id":"3","name":"Blazer","price":29.99,"availability":false}]""");
 	}
 
 	@Test

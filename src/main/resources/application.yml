@@ -12,3 +12,7 @@ product-api:
   base-url: http://localhost:3001
   connect-timeout: 1s
   read-timeout: 10s
+
+similar-products:
+  # Similar products that are not ready by then are left out of the response.
+  timeout: 1s

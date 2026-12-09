@@ -9,6 +9,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.Executors;
@@ -23,6 +24,9 @@ class SimilarProductsServiceTest {
 	private static final ProductDetail DRESS = new ProductDetail("2", "Dress", new BigDecimal("19.99"), true);
 	private static final ProductDetail BLAZER = new ProductDetail("3", "Blazer", new BigDecimal("29.99"), false);
 	private static final ProductDetail BOOTS = new ProductDetail("4", "Boots", new BigDecimal("39.99"), true);
+	private static final ProductDetail COAT = new ProductDetail("1000", "Coat", new BigDecimal("89.99"), true);
+
+	private static final Duration TIMEOUT = Duration.ofMillis(500);
 
 	@Mock
 	private ProductCatalog catalog;
@@ -31,7 +35,7 @@ class SimilarProductsServiceTest {
 
 	@BeforeEach
 	void setUp() {
-		service = new SimilarProductsService(catalog, Executors.newVirtualThreadPerTaskExecutor());
+		service = new SimilarProductsService(catalog, Executors.newVirtualThreadPerTaskExecutor(), TIMEOUT);
 	}
 
 	@Test
@@ -63,5 +67,22 @@ class SimilarProductsServiceTest {
 		given(catalog.findProduct("6")).willThrow(new IllegalStateException("500 from the product API"));
 
 		assertThat(service.findSimilarProducts("4")).containsExactly(DRESS);
+	}
+
+	@Test
+	void leavesOutSimilarProductsSlowerThanTheTimeout() {
+		given(catalog.findSimilarIds("2")).willReturn(Optional.of(List.of("3", "1000")));
+		given(catalog.findProduct("3")).willReturn(Optional.of(BLAZER));
+		given(catalog.findProduct("1000")).willAnswer(invocation -> {
+			Thread.sleep(5_000);
+			return Optional.of(COAT);
+		});
+
+		long start = System.nanoTime();
+		List<ProductDetail> similarProducts = service.findSimilarProducts("2");
+		Duration elapsed = Duration.ofNanos(System.nanoTime() - start);
+
+		assertThat(similarProducts).containsExactly(BLAZER);
+		assertThat(elapsed).isLessThan(TIMEOUT.multipliedBy(2));
 	}
 }
