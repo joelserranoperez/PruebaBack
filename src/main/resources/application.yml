@@ -7,3 +7,6 @@ spring:
   threads:
     virtual:
       enabled: true
+
+product-api:
+  base-url: http://localhost:3001
