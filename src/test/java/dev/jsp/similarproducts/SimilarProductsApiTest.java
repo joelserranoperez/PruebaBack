@@ -12,13 +12,19 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.notFound;
 import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.serverError;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
 import static org.assertj.core.api.Assertions.assertThat;
 
-@SpringBootTest
+/**
+ * The catalog cache outlives each test, so every test asks for its own product
+ * and the ids shared between tests always get the same stub.
+ */
+@SpringBootTest(properties = "similar-products.timeout=500ms")
 @AutoConfigureMockMvc
 class SimilarProductsApiTest {
 
@@ -64,6 +70,36 @@ class SimilarProductsApiTest {
 	}
 
 	@Test
+	void leavesOutSimilarProductsThatAreTooSlow() {
+		productApi.stubFor(get("/product/2/similarids").willReturn(okJson("[3,1000]")));
+		stubProduct("3", "Blazer", "29.99", false);
+		productApi.stubFor(get("/product/1000").willReturn(okJson("""
+				{"id":"1000","name":"Coat","price":89.99,"availability":true}""").withFixedDelay(2_000)));
+
+		assertThat(mvc.get().uri("/product/2/similar"))
+				.hasStatusOk()
+				.bodyJson().isStrictlyEqualTo("""
+						[{"id":"3","name":"Blazer","price":29.99,"availability":false}]""");
+	}
+
+	@Test
+	void servesASlowProductOnceItHasArrived() throws InterruptedException {
+		productApi.stubFor(get("/product/3/similarids").willReturn(okJson("[100]")));
+		productApi.stubFor(get("/product/100").willReturn(okJson("""
+				{"id":"100","name":"Trousers","price":49.99,"availability":false}""").withFixedDelay(1_000)));
+
+		assertThat(mvc.get().uri("/product/3/similar")).hasStatusOk().bodyJson().isStrictlyEqualTo("[]");
+
+		Thread.sleep(1_500);
+
+		assertThat(mvc.get().uri("/product/3/similar"))
+				.hasStatusOk()
+				.bodyJson().isStrictlyEqualTo("""
+						[{"id":"100","name":"Trousers","price":49.99,"availability":false}]""");
+		productApi.verify(1, getRequestedFor(urlEqualTo("/product/100")));
+	}
+
+	@Test
 	void returnsNotFoundForAnUnknownProduct() {
 		productApi.stubFor(get("/product/99/similarids").willReturn(notFound()));
 
@@ -72,9 +108,9 @@ class SimilarProductsApiTest {
 
 	@Test
 	void returnsBadGatewayWhenTheProductApiFails() {
-		productApi.stubFor(get("/product/1/similarids").willReturn(serverError()));
+		productApi.stubFor(get("/product/7/similarids").willReturn(serverError()));
 
-		assertThat(mvc.get().uri("/product/1/similar")).hasStatus(HttpStatus.BAD_GATEWAY);
+		assertThat(mvc.get().uri("/product/7/similar")).hasStatus(HttpStatus.BAD_GATEWAY);
 	}
 
 	private static void stubProduct(String id, String name, String price, boolean availability) {

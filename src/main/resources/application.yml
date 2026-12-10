@@ -10,3 +10,14 @@ spring:
 
 product-api:
   base-url: http://localhost:3001
+  connect-timeout: 1s
+  # Safety net for hung calls. A slow product keeps loading in the background up to this
+  # limit so it can be cached; the response itself never waits longer than similar-products.timeout.
+  read-timeout: 10s
+  cache:
+    ttl: 1m
+    max-size: 10000
+
+similar-products:
+  # Similar products that are not ready by then are left out of the response.
+  timeout: 1s

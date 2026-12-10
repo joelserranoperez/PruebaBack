@@ -6,9 +6,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.springframework.web.client.HttpServerErrorException;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.util.List;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
@@ -30,7 +32,8 @@ class ProductApiClientTest {
 
 	@BeforeEach
 	void setUp() {
-		client = new ProductApiClient(RestClient.builder(), new ProductApiProperties(productApi.baseUrl()));
+		var properties = new ProductApiProperties(productApi.baseUrl(), Duration.ofSeconds(1), Duration.ofMillis(500));
+		client = new ProductApiClient(RestClient.builder(), properties);
 	}
 
 	@Test
@@ -63,5 +66,14 @@ class ProductApiClientTest {
 		productApi.stubFor(get("/product/6").willReturn(serverError()));
 
 		assertThatThrownBy(() -> client.findProduct("6")).isInstanceOf(HttpServerErrorException.class);
+	}
+
+	@Test
+	void givesUpWhenTheProductApiTakesLongerThanTheReadTimeout() {
+		productApi.stubFor(get("/product/10000").willReturn(okJson("""
+				{"id":"10000","name":"Leather jacket","price":89.99,"availability":true}""")
+				.withFixedDelay(2_000)));
+
+		assertThatThrownBy(() -> client.findProduct("10000")).isInstanceOf(ResourceAccessException.class);
 	}
 }

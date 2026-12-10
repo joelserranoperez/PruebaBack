@@ -3,10 +3,12 @@ package dev.jsp.similarproducts.infrastructure;
 import dev.jsp.similarproducts.application.ProductCatalog;
 import dev.jsp.similarproducts.domain.ProductDetail;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 
+import java.net.http.HttpClient;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Supplier;
@@ -20,7 +22,18 @@ public class ProductApiClient implements ProductCatalog {
 	private final RestClient restClient;
 
 	public ProductApiClient(RestClient.Builder restClientBuilder, ProductApiProperties properties) {
-		this.restClient = restClientBuilder.baseUrl(properties.baseUrl()).build();
+		HttpClient httpClient = HttpClient.newBuilder()
+				// The product API is plain HTTP/1.1: skip the h2c upgrade attempt.
+				.version(HttpClient.Version.HTTP_1_1)
+				.connectTimeout(properties.connectTimeout())
+				.build();
+		JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);
+		requestFactory.setReadTimeout(properties.readTimeout());
+
+		this.restClient = restClientBuilder
+				.baseUrl(properties.baseUrl())
+				.requestFactory(requestFactory)
+				.build();
 	}
 
 	@Override
